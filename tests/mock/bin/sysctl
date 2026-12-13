@@ -1,0 +1,5 @@
+#!/bin/sh
+if [ -n "${MOCK_SYSCTL_LOG}" ]; then
+    printf 'sysctl %s\n' "$*" >> "${MOCK_SYSCTL_LOG}"
+fi
+exit 0

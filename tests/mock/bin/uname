@@ -1,0 +1,20 @@
+#!/bin/sh
+case "$1" in
+    -m)
+        if [ -n "${MOCK_UNAME_M}" ]; then
+            echo "${MOCK_UNAME_M}"
+            exit 0
+        fi
+        ;;
+    -r)
+        if [ -n "${MOCK_UNAME_R}" ]; then
+            echo "${MOCK_UNAME_R}"
+            exit 0
+        fi
+        ;;
+    -o)
+        echo "GNU/Linux"
+        exit 0
+        ;;
+esac
+exec /bin/uname "$@"

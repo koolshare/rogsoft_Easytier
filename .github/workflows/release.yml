@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      easytier_version:
+        description: 'EasyTier upstream version (without leading v)'
+        required: false
+        default: ''
+      plugin_patch:
+        description: 'Plugin patch version appended to EasyTier version (e.g. 1 -> 2.6.4-1)'
+        required: false
+        default: ''
+      use_upx:
+        description: 'Compress binaries with UPX (1 or 0)'
+        required: false
+        default: '1'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y upx-ucl jq unzip
+
+      - name: Build multi-platform packages
+        env:
+          USE_UPX: ${{ inputs.use_upx || '1' }}
+        run: |
+          if [ -n "${{ inputs.easytier_version }}" ]; then
+            export EASYTIER_VERSION="${{ inputs.easytier_version }}"
+          fi
+          if [ -n "${{ inputs.plugin_patch }}" ]; then
+            export PLUGIN_PATCH="${{ inputs.plugin_patch }}"
+          fi
+          chmod +x build.sh
+          ./build.sh all
+
+      - name: Verify archives
+        run: |
+          python3 -m json.tool packages/version.json.js > /dev/null
+          for p in arm64 arm32; do
+            test -s "packages/easytier_${p}.tar.gz"
+            tar -tzf "packages/easytier_${p}.tar.gz" | grep -q "easytier/.valid"
+          done
+          (cd packages && md5sum -c MD5SUMS && sha256sum -c SHA256SUMS)
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            packages/easytier_*.tar.gz
+            packages/version.json.js
+            packages/MD5SUMS
+            packages/SHA256SUMS

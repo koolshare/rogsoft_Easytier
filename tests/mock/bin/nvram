@@ -1,0 +1,27 @@
+#!/bin/sh
+NV_FILE="${MOCK_NVRAM_FILE:-/tmp/et_mock_nvram.db}"
+touch "${NV_FILE}"
+
+cmd="$1"
+shift
+
+case "${cmd}" in
+    get)
+        key="$1"
+        awk -F= -v k="${key}" '$1 == k { sub(/^[^=]*=/, ""); val=$0 } END { if (val != "") print val }' "${NV_FILE}"
+        ;;
+    set)
+        kv="$1"
+        key="${kv%%=*}"
+        val="${kv#*=}"
+        awk -F= -v k="${key}" '$1 != k { print $0 }' "${NV_FILE}" > "${NV_FILE}.tmp"
+        printf '%s=%s\n' "${key}" "${val}" >> "${NV_FILE}.tmp"
+        mv -f "${NV_FILE}.tmp" "${NV_FILE}"
+        ;;
+    commit)
+        exit 0
+        ;;
+    *)
+        exit 0
+        ;;
+esac

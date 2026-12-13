@@ -1,0 +1,47 @@
+#!/bin/sh
+DB_FILE="${MOCK_DBUS_FILE:-/tmp/et_mock_dbus.db}"
+touch "${DB_FILE}"
+
+cmd="$1"
+shift
+
+case "${cmd}" in
+    get)
+        key="$1"
+        awk -F= -v k="${key}" '$1 == k { sub(/^[^=]*=/, ""); val=$0 } END { if (val != "") print val }' "${DB_FILE}"
+        ;;
+    set)
+        if [ "$#" -ge 2 ] && [ "${1#*=}" = "$1" ]; then
+            key="$1"
+            val="$2"
+        else
+            kv="$1"
+            key="${kv%%=*}"
+            val="${kv#*=}"
+        fi
+        awk -F= -v k="${key}" '$1 != k { print $0 }' "${DB_FILE}" > "${DB_FILE}.tmp"
+        printf '%s=%s\n' "${key}" "${val}" >> "${DB_FILE}.tmp"
+        mv -f "${DB_FILE}.tmp" "${DB_FILE}"
+        ;;
+    remove)
+        key="$1"
+        awk -F= -v k="${key}" '$1 != k { print $0 }' "${DB_FILE}" > "${DB_FILE}.tmp"
+        mv -f "${DB_FILE}.tmp" "${DB_FILE}"
+        ;;
+    list)
+        prefix="$1"
+        grep "^${prefix}" "${DB_FILE}" 2>/dev/null || true
+        ;;
+    export)
+        prefix="$1"
+        grep "^${prefix}" "${DB_FILE}" 2>/dev/null | while IFS='=' read -r k v; do
+            [ -n "${k}" ] || continue
+            esc=$(printf '%s' "${v}" | sed "s/'/'\\\\''/g")
+            printf "export %s='%s'\n" "${k}" "${esc}"
+        done
+        ;;
+    *)
+        echo "mock dbus: unknown command ${cmd}" >&2
+        exit 1
+        ;;
+esac

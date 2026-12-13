@@ -1,0 +1,38 @@
+#!/bin/sh
+IPT_STATE="${MOCK_IPT_STATE:-/tmp/et_mock_ipt.state}"
+IPT_LOG="${MOCK_IPT_LOG:-/tmp/et_mock_ipt.log}"
+touch "${IPT_STATE}" "${IPT_LOG}"
+
+printf 'iptables %s\n' "$*" >> "${IPT_LOG}"
+
+table="filter"
+if [ "$1" = "-t" ]; then
+    table="$2"
+    shift 2
+fi
+
+op="$1"
+shift
+rule="${table}|$*"
+
+case "${op}" in
+    -C)
+        grep -Fxq "${rule}" "${IPT_STATE}"
+        exit $?
+        ;;
+    -I|-A)
+        printf '%s\n' "${rule}" >> "${IPT_STATE}"
+        exit 0
+        ;;
+    -D)
+        if grep -Fxq "${rule}" "${IPT_STATE}"; then
+            awk -v r="${rule}" 'BEGIN { done=0 } { if (!done && $0 == r) { done=1; next } print $0 }' "${IPT_STATE}" > "${IPT_STATE}.tmp"
+            mv -f "${IPT_STATE}.tmp" "${IPT_STATE}"
+            exit 0
+        fi
+        exit 1
+        ;;
+    *)
+        exit 0
+        ;;
+esac

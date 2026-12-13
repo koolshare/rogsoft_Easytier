@@ -1,0 +1,9 @@
+.cache/
+build_tmp/
+packages/
+*.tar.gz
+*.tar.gz.md5
+*.tar.gz.sha256
+/tmp/
+*.log
+.DS_Store

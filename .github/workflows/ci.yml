@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install lint tools
+        run: sudo apt-get update && sudo apt-get install -y shellcheck
+
+      - name: POSIX shell syntax check
+        run: |
+          sh -n build.sh easytier/install.sh easytier/uninstall.sh \
+            easytier/scripts/easytier_config.sh easytier/scripts/easytier_status.sh \
+            tests/harness.sh tests/cases.sh tests/mock/bin/* tests/mock/lib/base.sh
+
+      - name: ShellCheck
+        run: |
+          shellcheck -S warning easytier/install.sh easytier/uninstall.sh \
+            easytier/scripts/easytier_config.sh easytier/scripts/easytier_status.sh
+
+      - name: Run regression test suite
+        run: bash tests/cases.sh

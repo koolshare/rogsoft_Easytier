@@ -1,0 +1,24 @@
+#!/bin/sh
+CRU_FILE="${MOCK_CRU_FILE:-/tmp/et_mock_cru.db}"
+touch "${CRU_FILE}"
+
+cmd="$1"
+shift
+
+case "${cmd}" in
+    a)
+        id="$1"
+        shift
+        awk -F'|' -v k="${id}" '$1 != k { print $0 }' "${CRU_FILE}" > "${CRU_FILE}.tmp"
+        printf '%s|%s\n' "${id}" "$*" >> "${CRU_FILE}.tmp"
+        mv -f "${CRU_FILE}.tmp" "${CRU_FILE}"
+        ;;
+    d)
+        id="$1"
+        awk -F'|' -v k="${id}" '$1 != k { print $0 }' "${CRU_FILE}" > "${CRU_FILE}.tmp"
+        mv -f "${CRU_FILE}.tmp" "${CRU_FILE}"
+        ;;
+    l)
+        cat "${CRU_FILE}"
+        ;;
+esac
