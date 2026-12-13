@@ -83,7 +83,7 @@ make test
 ## 常见问题
 
 - **`--no-tun` 模式下 `easytier-cli peer` 的 `ipv4` 为空**：当全网没有任何节点持有虚拟 IP 时，`dhcp = true` 会持续等待分配；建议为主路由配置静态虚拟 IP（如 `10.126.126.1/24`），其余节点依次递增。
-- **防火墙未放行或重拨后无法访问路由器 LAN**：请确认在「高级与防火墙」中开启了「自动防火墙规则」，插件会在 `N99easytier.sh`（`nat-start`）触发时自动幂等补齐 `iptables` 规则。
+- **防火墙未放行或重拨后无法访问路由器 LAN**：请确认在「防火墙与保活」中开启了「自动防火墙规则」，插件会在 `N99easytier.sh`（`nat-start`）触发时自动幂等补齐 `iptables` 规则。
 - **日志查看**：
   - 插件操作日志：`/tmp/upload/easytier_log.txt`
   - 核心运行日志：`/tmp/upload/easytier_runtime.log`

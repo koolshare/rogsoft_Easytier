@@ -122,8 +122,12 @@ i { color: #FC0; font-style: normal; }
 	border: 1px solid #557080;
 	border-radius: 4px;
 	padding: 8px;
+	width: 100%;
+	max-width: 100%;
+	box-sizing: border-box;
 	overflow-x: auto;
-	max-height: 420px;
+	overflow-y: auto;
+	max-height: 440px;
 }
 .et_cli_table {
 	width: 100%;
@@ -137,8 +141,22 @@ i { color: #FC0; font-style: normal; }
 	white-space: nowrap;
 }
 .et_cli_table th {
-	background: rgba(0, 0, 0, 0.35);
+	background: #1f2b30;
 	color: #00ffe4;
+	position: sticky;
+	top: 0;
+	z-index: 1;
+}
+.et_cli_table.et_cli_table_wrap {
+	table-layout: fixed;
+	width: 100%;
+}
+.et_cli_table.et_cli_table_wrap th,
+.et_cli_table.et_cli_table_wrap td {
+	white-space: normal;
+	word-break: break-word;
+	overflow-wrap: anywhere;
+	vertical-align: top;
 }
 .et_pre {
 	margin: 0;
@@ -150,9 +168,23 @@ i { color: #FC0; font-style: normal; }
 	line-height: 1.45;
 }
 .et_textarea {
-	width: 96%;
+	width: 98%;
+	height: auto !important;
+	min-height: 54px;
+	padding: 6px 8px;
+	box-sizing: border-box;
 	font-family: "Courier New", Consolas, monospace;
 	font-size: 12px;
+	line-height: 1.45;
+	resize: vertical;
+}
+.et_textarea_toml {
+	width: 100%;
+	min-height: 400px;
+}
+.et_textarea_log {
+	width: 100%;
+	min-height: 360px;
 }
 .et_hint {
 	color: #FC0;
@@ -406,9 +438,20 @@ function update_mode_visibility() {
 	var showPorts = (showCmd && listenerMode === "ON") || showWeb;
 
 	$(".mode_cmd").css("display", showCmd ? "" : "none");
+	$(".mode_cmd_web").css("display", (showCmd || showWeb) ? "" : "none");
 	$(".mode_config").css("display", showCfg ? "" : "none");
 	$(".mode_web").css("display", showWeb ? "" : "none");
 	$(".mode_ports").css("display", showPorts ? "" : "none");
+}
+
+function toggle_cmd_advanced() {
+	var body = E("cmd_advanced_body");
+	var btn = E("btn_toggle_cmd_adv");
+	var show = (body.style.display === "none");
+	body.style.display = show ? "" : "none";
+	btn.innerHTML = show
+		? "▾ 收起高级命令行参数（MTU / 路由 / 打洞 / 加密 / 门户 / 额外参数）"
+		: "▸ 展开高级命令行参数（MTU / 路由 / 打洞 / 加密 / 门户 / 额外参数）";
 }
 
 function switch_tab(tabName) {
@@ -673,7 +716,10 @@ function render_cli_output(text) {
 		}
 	}
 	if (rows.length >= 2) {
-		var html = "<table class='et_cli_table'><thead><tr>";
+		var isStats = (current_conn_part === "stats") || (rows[0].length === 3 && rows[0][2] === "Labels");
+		var html = isStats
+			? "<table class='et_cli_table et_cli_table_wrap'><colgroup><col style='width:34%' /><col style='width:14%' /><col style='width:52%' /></colgroup><thead><tr>"
+			: "<table class='et_cli_table'><thead><tr>";
 		var col;
 		for (col = 0; col < rows[0].length; col++) {
 			html += "<th>" + escapeHtml(rows[0][col]) + "</th>";
@@ -711,7 +757,7 @@ function insert_toml_template() {
 		'network_secret = "change-me-strong-secret"',
 		'',
 		'[[peer]]',
-		'uri = "tcp://public.easytier.top:11010"',
+		'uri = "tcp://public.easytier.cn:11010"',
 		'',
 		'[[proxy_network]]',
 		'cidr = "192.168.50.0/24"',
@@ -911,7 +957,7 @@ function count_down_close() {
 				<table width="98%" border="0" align="left" cellpadding="0" cellspacing="0">
 					<tr>
 						<td align="left" valign="top">
-							<table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle">
+							<table width="760px" border="0" cellpadding="5" cellspacing="0" bordercolor="#6b8fa3" class="FormTitle" id="FormTitle" style="table-layout:fixed;">
 								<tr>
 									<td bgcolor="#4D595D" colspan="3" valign="top">
 										<div>&nbsp;</div>
@@ -925,14 +971,14 @@ function count_down_close() {
 											<br />
 											<a href="https://easytier.cn/" target="_blank" class="ks_btn" style="margin-left:5px;">官方文档</a>
 											<a href="https://easytier.cn/assistant/" target="_blank" class="ks_btn" style="margin-left:5px;">配置生成器</a>
-											<a href="https://uptime.easytier.cn/" target="_blank" class="ks_btn" style="margin-left:5px;">公共节点状态</a>
+											<a href="https://info.qtet.cn/uptime/easytier" target="_blank" class="ks_btn" style="margin-left:5px;">公共节点状态</a>
 											<a href="javascript:void(0);" onclick="get_log(1);" class="ks_btn" style="margin-left:5px;">操作日志</a>
 										</div>
 
 										<div class="et_tabs">
 											<button type="button" id="tab_btn_status" class="et_tab_btn active" onclick="switch_tab('status');">状态监控</button>
 											<button type="button" id="tab_btn_config" class="et_tab_btn" onclick="switch_tab('config');">基础配置</button>
-											<button type="button" id="tab_btn_advanced" class="et_tab_btn" onclick="switch_tab('advanced');">高级与防火墙</button>
+											<button type="button" id="tab_btn_advanced" class="et_tab_btn" onclick="switch_tab('advanced');">防火墙与保活</button>
 											<button type="button" id="tab_btn_logs" class="et_tab_btn" onclick="switch_tab('logs');">运行日志</button>
 										</div>
 
@@ -975,7 +1021,7 @@ function count_down_close() {
 											</table>
 
 											<div style="margin-top:10px;">
-												<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
+												<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable" style="table-layout:fixed;">
 													<thead><tr><td>连接信息与实时诊断 (easytier-cli)</td></tr></thead>
 													<tr>
 														<td>
@@ -1061,9 +1107,13 @@ function count_down_close() {
 													<th>虚拟 IPv6 地址 (--ipv6)</th>
 													<td><input type="text" id="easytier_ipv6" class="input_ss_table" placeholder="可选，例如 fd00::1/64" /></td>
 												</tr>
-												<tr class="mode_cmd mode_web">
+												<tr class="mode_cmd_web">
 													<th>节点主机名 (--hostname)</th>
 													<td><input type="text" id="easytier_hostname" class="input_ss_table" placeholder="asus-router" /></td>
+												</tr>
+												<tr class="mode_cmd_web">
+													<th>虚拟网卡名称 (--dev-name)</th>
+													<td><input type="text" id="easytier_tunname" class="input_ss_table" style="width:120px;" placeholder="默认 tun0" /></td>
 												</tr>
 												<tr class="mode_cmd">
 													<th>实例名称 (-m)</th>
@@ -1072,7 +1122,7 @@ function count_down_close() {
 												<tr class="mode_cmd">
 													<th>对等节点 (-p)</th>
 													<td>
-														<textarea id="easytier_peers" rows="3" class="et_textarea input_3_table" placeholder="每行一个节点 URI，例如：&#10;tcp://public.easytier.top:11010&#10;udp://example.com:11010"></textarea>
+														<textarea id="easytier_peers" rows="3" class="et_textarea input_3_table" placeholder="每行一个节点 URI，例如：&#10;tcp://public.easytier.cn:11010&#10;udp://example.com:11010"></textarea>
 													</td>
 												</tr>
 												<tr class="mode_cmd">
@@ -1109,10 +1159,12 @@ function count_down_close() {
 
 												<!-- CONFIG FILE MODE -->
 												<tr class="mode_config" style="display:none;">
-													<th>TOML 配置文件内容<br /><span style="font-weight:normal;color:#ccc;">/koolshare/configs/easytier.toml</span></th>
-													<td>
-														<textarea id="easytier_config_content" rows="18" wrap="off" class="et_textarea input_3_table" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="请粘贴完整的 EasyTier TOML 配置，或点击下方「插入推荐模板」"></textarea>
-														<div style="margin-top:6px;">
+													<td colspan="2" style="padding:10px;">
+														<div style="font-weight:bold;color:#fff;margin-bottom:6px;">
+															TOML 配置文件内容 <span style="font-weight:normal;color:#ccc;font-size:12px;">(/koolshare/configs/easytier.toml)</span>
+														</div>
+														<textarea id="easytier_config_content" rows="22" wrap="off" class="et_textarea et_textarea_toml input_3_table" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="请粘贴完整的 EasyTier TOML 配置，或点击下方「插入推荐模板」"></textarea>
+														<div style="margin-top:8px;">
 															<input type="button" class="button_gen" value="插入推荐模板" onclick="insert_toml_template();" style="margin-right:6px;" />
 															<input type="button" class="button_gen" value="校验配置" onclick="submit_action('check_config');" style="margin-right:6px;" />
 															<input type="button" class="button_gen" value="清空" onclick="clear_toml_config();" />
@@ -1136,158 +1188,164 @@ function count_down_close() {
 												</tr>
 											</table>
 
+											<div id="cmd_advanced_section" class="mode_cmd" style="margin-top:10px;">
+												<div style="margin-bottom:6px;">
+													<button type="button" id="btn_toggle_cmd_adv" class="et_subtab_btn" onclick="toggle_cmd_advanced();">▸ 展开高级命令行参数（MTU / 路由 / 打洞 / 加密 / 门户 / 额外参数）</button>
+												</div>
+												<div id="cmd_advanced_body" style="display:none;">
+													<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
+														<thead><tr><td colspan="2">高级命令行参数 (仅引导表单模式生效)</td></tr></thead>
+														<tr>
+															<th>MTU (--mtu)</th>
+															<td><input type="text" id="easytier_mtu" class="input_ss_table" style="width:80px;" placeholder="1360" /> <span class="et_hint">留空默认 1360。</span></td>
+														</tr>
+														<tr>
+															<th>核心模式开关</th>
+															<td>
+																<label><input type="checkbox" id="easytier_no_tun" /> 无 TUN 模式 (--no-tun)</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_smoltcp" /> 用户态栈 (--use-smoltcp)</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_proxy_forward" /> 禁用内置 NAT (--proxy-forward-by-system)</label>
+																<br />
+																<label><input type="checkbox" id="easytier_disable_ipv6" /> 禁用 IPv6</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_latency_first" /> 延迟优先 (--latency-first)</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_exit_node" /> 允许作为出口节点</label>
+															</td>
+														</tr>
+														<tr>
+															<th>加密、压缩与多线程</th>
+															<td>
+																默认协议:
+																<select id="easytier_default_protocol" class="input_option">
+																	<option value="-">默认</option>
+																	<option value="tcp">tcp</option>
+																	<option value="udp">udp</option>
+																	<option value="ws">ws</option>
+																	<option value="wss">wss</option>
+																</select>
+																&nbsp;加密:
+																<select id="easytier_encryption_algorithm" class="input_option">
+																	<option value="aes-gcm">aes-gcm (默认)</option>
+																	<option value="chacha20">chacha20</option>
+																	<option value="aes-256-gcm">aes-256-gcm</option>
+																	<option value="xor">xor</option>
+																	<option value="openssl-aes-gcm">openssl-aes-gcm</option>
+																	<option value="openssl-chacha20">openssl-chacha20</option>
+																	<option value="openssl-aes-256-gcm">openssl-aes-256-gcm</option>
+																</select>
+																&nbsp;压缩:
+																<select id="easytier_compression" class="input_option">
+																	<option value="none">无</option>
+																	<option value="zstd">zstd</option>
+																</select>
+																<br /><br />
+																<label><input type="checkbox" id="easytier_disable_encryption" /> 禁用加密 (-u)</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_multi_thread" /> 启用多线程</label>&nbsp;&nbsp;
+																线程数: <input type="text" id="easytier_multi_thread_count" class="input_ss_table" style="width:55px;" placeholder="2" />
+															</td>
+														</tr>
+														<tr>
+															<th>P2P 打洞与 KCP/QUIC 代理</th>
+															<td>
+																<label><input type="checkbox" id="easytier_disable_p2p" /> 禁用 P2P</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_p2p_only" /> 仅 P2P</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_lazy_p2p" /> Lazy P2P</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_need_p2p" /> Need P2P</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_disable_upnp" /> 禁用 UPnP</label>
+																<br />
+																<label><input type="checkbox" id="easytier_disable_udp" /> 禁用 UDP 打洞</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_disable_tcp" /> 禁用 TCP 打洞</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_disable_sym" /> 禁用对称 NAT 打洞</label>
+																<br />
+																<label><input type="checkbox" id="easytier_kcp_proxy" /> 启用 KCP 代理</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_kcp_input" /> 禁用 KCP 入站</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_quic_proxy" /> 启用 QUIC 代理</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_quic_input" /> 禁用 QUIC 入站</label>
+																<br />
+																<label><input type="checkbox" id="easytier_disable_relay_kcp" /> 禁用中继 KCP</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_relay_kcp" /> 允许异网中继 KCP</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_disable_relay_quic" /> 禁用中继 QUIC</label>&nbsp;&nbsp;
+																<label><input type="checkbox" id="easytier_relay_quic" /> 允许异网中继 QUIC</label>
+															</td>
+														</tr>
+														<tr>
+															<th>打洞端口白名单 &amp; STUN 服务器</th>
+															<td>
+																UDP 白名单: <input type="text" id="easytier_udp_white_port" class="input_ss_table" style="width:120px;" placeholder="如 53,5000-6000" />
+																&nbsp;TCP 白名单: <input type="text" id="easytier_tcp_white_port" class="input_ss_table" style="width:120px;" placeholder="可选" />
+																<br /><br />
+																UDP STUN (每行一个):<br />
+																<textarea id="easytier_stun_servers" rows="2" class="et_textarea input_3_table" placeholder="留空使用内置 STUN"></textarea>
+																TCP STUN (每行一个):<br />
+																<textarea id="easytier_tcp_stun_servers" rows="2" class="et_textarea input_3_table" placeholder="留空使用内置 TCP STUN"></textarea>
+															</td>
+														</tr>
+														<tr>
+															<th>SOCKS5 / Magic DNS / 中继策略</th>
+															<td>
+																SOCKS5 端口: <input type="text" id="easytier_socks_port" class="input_ss_table" style="width:80px;" placeholder="如 1080" />
+																&nbsp;&nbsp;<label><input type="checkbox" id="easytier_bind_device" /> 绑定物理网卡</label>
+																&nbsp;&nbsp;<label><input type="checkbox" id="easytier_private_mode" /> 私有模式</label>
+																&nbsp;&nbsp;<label><input type="checkbox" id="easytier_relay_all" /> 转发所有 RPC</label>
+																<br /><br />
+																<label><input type="checkbox" id="easytier_accept_dns" /> 启用 Magic DNS</label>
+																&nbsp;顶级域: <input type="text" id="easytier_tld_dns_zone" class="input_ss_table" style="width:100px;" placeholder="et.net." />
+																&nbsp;&nbsp;<label><input type="checkbox" id="easytier_relay_network" /> 仅转发白名单网络</label>
+																<br /><br />
+																中继白名单 (每行一个通配符):<br />
+																<textarea id="easytier_whitelist" rows="2" class="et_textarea input_3_table" placeholder="例如 * 或 corp-*"></textarea>
+															</td>
+														</tr>
+														<tr>
+															<th>手动路由 / 出口节点 / 映射监听 / 端口转发</th>
+															<td>
+																手动路由 CIDR (每行一个):<br />
+																<textarea id="easytier_manual_routes" rows="2" class="et_textarea input_3_table" placeholder="192.168.0.0/16"></textarea>
+																出口节点虚拟 IP (每行一个):<br />
+																<textarea id="easytier_exit_nodes" rows="2" class="et_textarea input_3_table" placeholder="10.126.126.2"></textarea>
+																公网映射监听 (--mapped-listeners):<br />
+																<textarea id="easytier_mapped_listeners" rows="2" class="et_textarea input_3_table" placeholder="tcp://1.2.3.4:11010"></textarea>
+																端口转发 (--port-forward):<br />
+																<textarea id="easytier_port_forward" rows="2" class="et_textarea input_3_table" placeholder="udp://0.0.0.0:12345/10.126.126.1:23456"></textarea>
+															</td>
+														</tr>
+														<tr>
+															<th>速率限制与 RPC 白名单</th>
+															<td>
+																异网中继限速 (BPS): <input type="text" id="easytier_foreign_relay_bps_limit" class="input_ss_table" style="width:110px;" placeholder="不限" />
+																&nbsp;入站限速 (BPS): <input type="text" id="easytier_instance_recv_bps_limit" class="input_ss_table" style="width:110px;" placeholder="不限" />
+																<br /><br />
+																RPC 白名单: <input type="text" id="easytier_rpc_portal_whitelist" class="input_ss_table" style="width:260px;" placeholder="127.0.0.1/32,::1/128" />
+															</td>
+														</tr>
+														<tr>
+															<th>WireGuard VPN 门户</th>
+															<td>
+																监听地址: <input type="text" id="easytier_vpn_portal" class="input_ss_table" style="width:220px;" placeholder="wg://0.0.0.0:11011" />
+																&nbsp;门户私钥: <input type="password" id="easytier_vpn_portal_private_key" class="input_ss_table" style="width:200px;" placeholder="Base64 32-byte key" />
+																<br /><br />
+																门户客户端 (每行一条 NAME=CIDR):<br />
+																<textarea id="easytier_vpn_portal_clients" rows="2" class="et_textarea input_3_table" placeholder="client1=10.14.14.1/24"></textarea>
+															</td>
+														</tr>
+														<tr>
+															<th>额外命令行参数</th>
+															<td><input type="text" id="easytier_extra_args" class="input_ss_table" style="width:92%;" placeholder="例如 --use-smoltcp --disable-p2p" /></td>
+														</tr>
+													</table>
+												</div>
+											</div>
+
 											<div class="apply_gen" style="margin-top:10px;">
 												<input class="button_gen" onclick="submit_action('save_config');" type="button" value="保存配置" style="margin:4px;" />
 												<input class="button_gen" onclick="submit_action('restart');" type="button" value="保存并应用 (重启)" style="margin:4px;" />
 											</div>
 										</div>
 
-										<!-- TAB 3: ADVANCED & FIREWALL -->
+										<!-- TAB 3: FIREWALL & WATCHDOG -->
 										<div id="panel_advanced" style="display:none;">
-											<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
-												<thead><tr><td colspan="2">虚拟网卡、路由与安全高级参数 (命令行模式)</td></tr></thead>
-												<tr>
-													<th>虚拟网卡名称 / MTU</th>
-													<td>
-														名称: <input type="text" id="easytier_tunname" class="input_ss_table" style="width:90px;" placeholder="默认 tun0" />
-														&nbsp;&nbsp;MTU: <input type="text" id="easytier_mtu" class="input_ss_table" style="width:80px;" placeholder="1360" />
-													</td>
-												</tr>
-												<tr>
-													<th>核心模式开关</th>
-													<td>
-														<label><input type="checkbox" id="easytier_no_tun" /> 无 TUN 模式 (--no-tun)</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_smoltcp" /> 用户态栈 (--use-smoltcp)</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_proxy_forward" /> 禁用内置 NAT (--proxy-forward-by-system)</label>
-														<br />
-														<label><input type="checkbox" id="easytier_disable_ipv6" /> 禁用 IPv6</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_latency_first" /> 延迟优先 (--latency-first)</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_exit_node" /> 允许作为出口节点</label>
-													</td>
-												</tr>
-												<tr>
-													<th>加密、压缩与多线程</th>
-													<td>
-														默认协议:
-														<select id="easytier_default_protocol" class="input_option">
-															<option value="-">默认</option>
-															<option value="tcp">tcp</option>
-															<option value="udp">udp</option>
-															<option value="ws">ws</option>
-															<option value="wss">wss</option>
-														</select>
-														&nbsp;加密:
-														<select id="easytier_encryption_algorithm" class="input_option">
-															<option value="aes-gcm">aes-gcm (默认)</option>
-															<option value="chacha20">chacha20</option>
-															<option value="aes-256-gcm">aes-256-gcm</option>
-															<option value="xor">xor</option>
-															<option value="openssl-aes-gcm">openssl-aes-gcm</option>
-															<option value="openssl-chacha20">openssl-chacha20</option>
-															<option value="openssl-aes-256-gcm">openssl-aes-256-gcm</option>
-														</select>
-														&nbsp;压缩:
-														<select id="easytier_compression" class="input_option">
-															<option value="none">无</option>
-															<option value="zstd">zstd</option>
-														</select>
-														<br /><br />
-														<label><input type="checkbox" id="easytier_disable_encryption" /> 禁用加密 (-u)</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_multi_thread" /> 启用多线程</label>&nbsp;&nbsp;
-														线程数: <input type="text" id="easytier_multi_thread_count" class="input_ss_table" style="width:55px;" placeholder="2" />
-													</td>
-												</tr>
-												<tr>
-													<th>P2P 打洞与 KCP/QUIC 代理</th>
-													<td>
-														<label><input type="checkbox" id="easytier_disable_p2p" /> 禁用 P2P</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_p2p_only" /> 仅 P2P</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_lazy_p2p" /> Lazy P2P</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_need_p2p" /> Need P2P</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_disable_upnp" /> 禁用 UPnP</label>
-														<br />
-														<label><input type="checkbox" id="easytier_disable_udp" /> 禁用 UDP 打洞</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_disable_tcp" /> 禁用 TCP 打洞</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_disable_sym" /> 禁用对称 NAT 打洞</label>
-														<br />
-														<label><input type="checkbox" id="easytier_kcp_proxy" /> 启用 KCP 代理</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_kcp_input" /> 禁用 KCP 入站</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_quic_proxy" /> 启用 QUIC 代理</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_quic_input" /> 禁用 QUIC 入站</label>
-														<br />
-														<label><input type="checkbox" id="easytier_disable_relay_kcp" /> 禁用中继 KCP</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_relay_kcp" /> 允许异网中继 KCP</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_disable_relay_quic" /> 禁用中继 QUIC</label>&nbsp;&nbsp;
-														<label><input type="checkbox" id="easytier_relay_quic" /> 允许异网中继 QUIC</label>
-													</td>
-												</tr>
-												<tr>
-													<th>打洞端口白名单 &amp; STUN 服务器</th>
-													<td>
-														UDP 白名单: <input type="text" id="easytier_udp_white_port" class="input_ss_table" style="width:120px;" placeholder="如 53,5000-6000" />
-														&nbsp;TCP 白名单: <input type="text" id="easytier_tcp_white_port" class="input_ss_table" style="width:120px;" placeholder="可选" />
-														<br /><br />
-														UDP STUN (每行一个):<br />
-														<textarea id="easytier_stun_servers" rows="2" class="et_textarea input_3_table" placeholder="留空使用内置 STUN"></textarea>
-														TCP STUN (每行一个):<br />
-														<textarea id="easytier_tcp_stun_servers" rows="2" class="et_textarea input_3_table" placeholder="留空使用内置 TCP STUN"></textarea>
-													</td>
-												</tr>
-												<tr>
-													<th>SOCKS5 / Magic DNS / 中继策略</th>
-													<td>
-														SOCKS5 端口: <input type="text" id="easytier_socks_port" class="input_ss_table" style="width:80px;" placeholder="如 1080" />
-														&nbsp;&nbsp;<label><input type="checkbox" id="easytier_bind_device" /> 绑定物理网卡</label>
-														&nbsp;&nbsp;<label><input type="checkbox" id="easytier_private_mode" /> 私有模式</label>
-														&nbsp;&nbsp;<label><input type="checkbox" id="easytier_relay_all" /> 转发所有 RPC</label>
-														<br /><br />
-														<label><input type="checkbox" id="easytier_accept_dns" /> 启用 Magic DNS</label>
-														&nbsp;顶级域: <input type="text" id="easytier_tld_dns_zone" class="input_ss_table" style="width:100px;" placeholder="et.net." />
-														&nbsp;&nbsp;<label><input type="checkbox" id="easytier_relay_network" /> 仅转发白名单网络</label>
-														<br /><br />
-														中继白名单 (每行一个通配符):<br />
-														<textarea id="easytier_whitelist" rows="2" class="et_textarea input_3_table" placeholder="例如 * 或 corp-*"></textarea>
-													</td>
-												</tr>
-												<tr>
-													<th>手动路由 / 出口节点 / 映射监听 / 端口转发</th>
-													<td>
-														手动路由 CIDR (每行一个):<br />
-														<textarea id="easytier_manual_routes" rows="2" class="et_textarea input_3_table" placeholder="192.168.0.0/16"></textarea>
-														出口节点虚拟 IP (每行一个):<br />
-														<textarea id="easytier_exit_nodes" rows="2" class="et_textarea input_3_table" placeholder="10.126.126.2"></textarea>
-														公网映射监听 (--mapped-listeners):<br />
-														<textarea id="easytier_mapped_listeners" rows="2" class="et_textarea input_3_table" placeholder="tcp://1.2.3.4:11010"></textarea>
-														端口转发 (--port-forward):<br />
-														<textarea id="easytier_port_forward" rows="2" class="et_textarea input_3_table" placeholder="udp://0.0.0.0:12345/10.126.126.1:23456"></textarea>
-													</td>
-												</tr>
-												<tr>
-													<th>速率限制与 RPC 白名单</th>
-													<td>
-														异网中继限速 (BPS): <input type="text" id="easytier_foreign_relay_bps_limit" class="input_ss_table" style="width:110px;" placeholder="不限" />
-														&nbsp;入站限速 (BPS): <input type="text" id="easytier_instance_recv_bps_limit" class="input_ss_table" style="width:110px;" placeholder="不限" />
-														<br /><br />
-														RPC 白名单: <input type="text" id="easytier_rpc_portal_whitelist" class="input_ss_table" style="width:260px;" placeholder="127.0.0.1/32,::1/128" />
-													</td>
-												</tr>
-												<tr>
-													<th>WireGuard VPN 门户</th>
-													<td>
-														监听地址: <input type="text" id="easytier_vpn_portal" class="input_ss_table" style="width:220px;" placeholder="wg://0.0.0.0:11011" />
-														&nbsp;门户私钥: <input type="password" id="easytier_vpn_portal_private_key" class="input_ss_table" style="width:200px;" placeholder="Base64 32-byte key" />
-														<br /><br />
-														门户客户端 (每行一条 NAME=CIDR):<br />
-														<textarea id="easytier_vpn_portal_clients" rows="2" class="et_textarea input_3_table" placeholder="client1=10.14.14.1/24"></textarea>
-													</td>
-												</tr>
-												<tr>
-													<th>额外命令行参数</th>
-													<td><input type="text" id="easytier_extra_args" class="input_ss_table" style="width:92%;" placeholder="例如 --use-smoltcp --disable-p2p" /></td>
-												</tr>
-											</table>
+											<div class="et_hint" style="margin-bottom:8px;">以下防火墙规则与定时保活看门狗对所有启动模式（引导表单 / TOML 配置文件 / Web 控制台）均通用生效。</div>
 
-											<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable" style="margin-top:10px;">
+											<table width="100%" border="1" align="center" cellpadding="4" cellspacing="0" bordercolor="#6b8fa3" class="FormTable">
 												<thead><tr><td colspan="2">防火墙自动放行与 NAT 转发</td></tr></thead>
 												<tr>
 													<th>启用自动防火墙规则</th>
@@ -1351,7 +1409,7 @@ function count_down_close() {
 																<input type="button" class="button_gen" value="清空运行日志" onclick="submit_action('clear_runtime_log');" style="padding:2px 10px;" />
 															</div>
 														</div>
-														<textarea id="inline_log_area" rows="24" wrap="off" readonly="readonly" class="et_textarea input_3_table" style="width:98%;background:rgba(0,0,0,0.45);color:#e8e8e8;"></textarea>
+														<textarea id="inline_log_area" rows="24" wrap="off" readonly="readonly" class="et_textarea et_textarea_log input_3_table" style="width:98%;background:rgba(0,0,0,0.45);color:#e8e8e8;"></textarea>
 													</td>
 												</tr>
 											</table>
