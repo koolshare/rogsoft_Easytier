@@ -177,11 +177,25 @@ CRU_DATA=$(cat "$SANDBOX/state/cru.db")
 assert_contains "logrotate cron registered" "$CRU_DATA" "easytier_logrotate"
 assert_contains "watchdog cron registered" "$CRU_DATA" "easytier_watch|*/3"
 
-# Logrotate trims >2MB runtime log
-python3 -c "print(('A'*100 + '\n') * 25000, end='')" > "$SANDBOX/upload/easytier_runtime.log"
+# Logrotate trims >1MB runtime log in place (preserving inode!)
+python3 -c "print(('A'*100 + '\n') * 15000, end='')" > "$SANDBOX/upload/easytier_runtime.log"
+INODE_BEFORE=$(stat -c '%i' "$SANDBOX/upload/easytier_runtime.log")
 run_config_script "logrotate" > /dev/null
 LOG_LINES=$(wc -l < "$SANDBOX/upload/easytier_runtime.log")
-assert_eq "logrotate trimmed log to 500 lines" "$LOG_LINES" "500"
+INODE_AFTER=$(stat -c '%i' "$SANDBOX/upload/easytier_runtime.log")
+assert_eq "logrotate trimmed log to 300 lines" "$LOG_LINES" "300"
+assert_eq "logrotate preserves open inode (copytruncate)" "$INODE_AFTER" "$INODE_BEFORE"
+
+# Maintain self-heals crashed process when easytier_enable=1
+OLD_PID=$(cat "$SANDBOX/run/easytier.pid")
+kill "$OLD_PID" 2>/dev/null || true
+wait "$OLD_PID" 2>/dev/null || true
+run_config_script "maintain" > /dev/null
+NEW_PID=$(cat "$SANDBOX/run/easytier.pid" 2>/dev/null || echo "")
+CHANGED_PID=0
+[ -n "$NEW_PID" ] && [ "$NEW_PID" != "$OLD_PID" ] && CHANGED_PID=1
+assert_eq "maintain relaunched crashed easytier-core with new PID" "$CHANGED_PID" "1"
+assert_eq "status reports 运行 after maintain self-heal" "$(run_config_script '90000001 status')" "运行"
 
 run_config_script "50000002 stop web_submit" > /dev/null
 assert_eq "cron jobs removed on stop" "$(wc -l < "$SANDBOX/state/cru.db")" "0"

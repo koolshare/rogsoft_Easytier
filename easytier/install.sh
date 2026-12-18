@@ -12,7 +12,7 @@ if ! type echo_date >/dev/null 2>&1; then
     eval 'echo_date() { echo "【$(date +"%Y年%m月%d日 %H:%M:%S")】: $*"; }'
 fi
 
-PKG_VERSION="2.6.4-1"
+PKG_VERSION="2.6.4-2"
 PKG_ARCH="arm64"
 DIR=$(cd "$(dirname "$0")" && pwd)
 MODEL=""
@@ -264,7 +264,7 @@ EOF
     set_dbus_default "easytier_fw_et_to_wan" "0"
     set_dbus_default "easytier_fw_masq" "1"
     set_dbus_default "easytier_fw_wan_ports" "1"
-    set_dbus_default "easytier_log_level" "info"
+    set_dbus_default "easytier_log_level" "warn"
     set_dbus_default "easytier_check_interval" "2"
 
     set_skin

@@ -196,7 +196,7 @@ i { color: #FC0; font-style: normal; }
 <script type="text/javascript">
 var PKG_NAME="easytier";
 var PKG_ARCH="arm64";
-var PKG_VERSION="2.6.4-1";
+var PKG_VERSION="2.6.4-2";
 
 var dbus = {};
 var count_down = -1;
@@ -1069,8 +1069,8 @@ function count_down_close() {
 														<select id="easytier_log_level" class="input_option">
 															<option value="off">关闭 (off)</option>
 															<option value="error">Error</option>
-															<option value="warn">Warning</option>
-															<option value="info" selected="selected">Info (推荐)</option>
+															<option value="warn" selected="selected">Warning (推荐)</option>
+															<option value="info">Info</option>
 															<option value="debug">Debug</option>
 															<option value="trace">Trace</option>
 														</select>

@@ -46,13 +46,26 @@ json_escape() {
 }
 
 format_uptime() {
-    local start_ts now elapsed days hours mins secs
+    local raw start_ts now elapsed days hours mins secs
     [ -s "${START_TIME_FILE}" ] || { echo ""; return; }
-    start_ts=$(cat "${START_TIME_FILE}" 2>/dev/null | tr -dc '0-9')
-    [ -n "${start_ts}" ] || { echo ""; return; }
-    now=$(date +%s 2>/dev/null)
-    [ -n "${now}" ] || { echo ""; return; }
-    elapsed=$((now - start_ts))
+    raw=$(cat "${START_TIME_FILE}" 2>/dev/null | tr -d ' \r\n')
+    case "${raw}" in
+        up:*)
+            start_ts=$(printf '%s' "${raw#up:}" | tr -dc '0-9')
+            [ -n "${start_ts}" ] || { echo ""; return; }
+            [ -r /proc/uptime ] || { echo ""; return; }
+            now=$(cut -d. -f1 /proc/uptime 2>/dev/null | tr -dc '0-9')
+            [ -n "${now}" ] || { echo ""; return; }
+            elapsed=$((now - start_ts))
+            ;;
+        *)
+            start_ts=$(printf '%s' "${raw}" | tr -dc '0-9')
+            [ -n "${start_ts}" ] || { echo ""; return; }
+            now=$(date +%s 2>/dev/null)
+            [ -n "${now}" ] || { echo ""; return; }
+            elapsed=$((now - start_ts))
+            ;;
+    esac
     [ "${elapsed}" -lt 0 ] && elapsed=0
     days=$((elapsed / 86400))
     hours=$(((elapsed % 86400) / 3600))
@@ -171,7 +184,7 @@ write_status_json() {
     fi
 
     core_ver=$(get_core_version)
-    pkg_ver="${easytier_version:-2.6.4-1}"
+    pkg_ver="${easytier_version:-2.6.4-2}"
     pkg_arch="${easytier_pkg_arch:-unknown}"
     model=$(get_model_name)
     startup_mode="${easytier_startup_mode:-cmd}"

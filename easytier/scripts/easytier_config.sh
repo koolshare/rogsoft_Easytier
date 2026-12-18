@@ -397,7 +397,7 @@ setup_cron() {
     cru d easytier_logrotate >/dev/null 2>&1 || true
     cru d easytier_watch >/dev/null 2>&1 || true
 
-    cru a easytier_logrotate "*/10 * * * * /koolshare/scripts/easytier_config.sh logrotate" >/dev/null 2>&1 || true
+    cru a easytier_logrotate "*/5 * * * * /koolshare/scripts/easytier_config.sh maintain" >/dev/null 2>&1 || true
 
     if [ "${easytier_check_enable}" = "1" ] && [ -n "${easytier_check_ips}" ]; then
         local interval="${easytier_check_interval:-2}"
@@ -425,9 +425,38 @@ rotate_runtime_log() {
     case "${size_kb}" in
         ''|*[!0-9]*) return 0 ;;
     esac
-    if [ "${size_kb}" -gt 2048 ]; then
-        tail -n 500 "${RUNTIME_LOG}" > "${RUNTIME_LOG}.tmp" 2>/dev/null && mv -f "${RUNTIME_LOG}.tmp" "${RUNTIME_LOG}"
+    if [ "${size_kb}" -gt 1024 ]; then
+        # Copy-truncate in place to preserve the inode held by easytier-core (O_APPEND).
+        tail -n 300 "${RUNTIME_LOG}" > "${RUNTIME_LOG}.tmp" 2>/dev/null || true
+        if [ -s "${RUNTIME_LOG}.tmp" ]; then
+            cat "${RUNTIME_LOG}.tmp" > "${RUNTIME_LOG}" 2>/dev/null || : > "${RUNTIME_LOG}"
+        else
+            : > "${RUNTIME_LOG}"
+        fi
+        rm -f "${RUNTIME_LOG}.tmp" 2>/dev/null || true
     fi
+}
+
+guard_process() {
+    [ "${easytier_enable}" = "1" ] || return 0
+    is_running && return 0
+
+    mkdir -p "$(dirname "${LOCK_FILE}")" 2>/dev/null || true
+    exec 9>"${LOCK_FILE}"
+    if type flock >/dev/null 2>&1; then
+        flock -n 9 || {
+            exec 9>&- 2>/dev/null || true
+            return 0
+        }
+    fi
+
+    eval "$(dbus export easytier_ 2>/dev/null)" || true
+    if [ "${easytier_enable}" = "1" ] && ! is_running; then
+        ensure_log_dir
+        echo_date "⚠️ 检测到 EasyTier 进程异常退出，正在自动拉起..." >> "${RUNTIME_LOG}"
+        run_logged start_easytier >/dev/null 2>&1 || true
+    fi
+    unset_lock
 }
 
 run_watchdog() {
@@ -492,7 +521,7 @@ start_easytier() {
     [ -x "${EASYTIER_BIN}" ] || chmod 755 "${EASYTIER_BIN}" 2>/dev/null || true
 
     mode=$(get_startup_mode)
-    log_level="${easytier_log_level:-info}"
+    log_level="${easytier_log_level:-warn}"
 
     if ! detect_no_tun "${mode}"; then
         if ! ensure_tun_device; then
@@ -674,7 +703,11 @@ start_easytier() {
     sleep 2
 
     if is_running; then
-        date +%s > "${START_TIME_FILE}" 2>/dev/null || true
+        if [ -r /proc/uptime ]; then
+            printf 'up:%s\n' "$(cut -d. -f1 /proc/uptime 2>/dev/null)" > "${START_TIME_FILE}" 2>/dev/null || true
+        else
+            date +%s > "${START_TIME_FILE}" 2>/dev/null || true
+        fi
         dbus set easytier_enable="1" 2>/dev/null || true
         apply_firewall
         setup_cron
@@ -875,12 +908,17 @@ case "${OPERATION}" in
         rotate_runtime_log
         exit 0
         ;;
+    maintain)
+        rotate_runtime_log
+        guard_process
+        exit 0
+        ;;
     watchdog)
         run_watchdog
         exit $?
         ;;
     *)
-        echo "Usage: $0 {status|start|stop|restart|boot_start|start_nat|save_config|save_autostart|logrotate|watchdog}"
+        echo "Usage: $0 {status|start|stop|restart|boot_start|start_nat|save_config|save_autostart|logrotate|maintain|watchdog}"
         exit 1
         ;;
 esac
