@@ -12,7 +12,7 @@ if ! type echo_date >/dev/null 2>&1; then
     eval 'echo_date() { echo "【$(date +"%Y年%m月%d日 %H:%M:%S")】: $*"; }'
 fi
 
-PKG_VERSION="2.6.4-2"
+PKG_VERSION="2.6.4-3"
 PKG_ARCH="arm64"
 DIR=$(cd "$(dirname "$0")" && pwd)
 MODEL=""

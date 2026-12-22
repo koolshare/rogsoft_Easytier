@@ -184,7 +184,7 @@ write_status_json() {
     fi
 
     core_ver=$(get_core_version)
-    pkg_ver="${easytier_version:-2.6.4-2}"
+    pkg_ver="${easytier_version:-2.6.4-3}"
     pkg_arch="${easytier_pkg_arch:-unknown}"
     model=$(get_model_name)
     startup_mode="${easytier_startup_mode:-cmd}"

@@ -201,6 +201,78 @@ run_config_script "50000002 stop web_submit" > /dev/null
 assert_eq "cron jobs removed on stop" "$(wc -l < "$SANDBOX/state/cru.db")" "0"
 
 # ==============================================================================
+section "T11b: concurrent boot_start/start_nat lock & stray duplicate cleanup"
+# ==============================================================================
+setup_sandbox
+install_core ok
+# Keep the mock's /proc/<pid>/cmdline as easytier-core (instead of exec sleep 60) so find_core_pids sees it.
+cat > "$SANDBOX/koolshare/bin/easytier-core" <<'EOF'
+#!/bin/sh
+case "$1" in
+    -V|--version) echo "easytier-core 2.6.4"; exit 0 ;;
+    --help|-h) echo "easytier-core --check-config"; exit 0 ;;
+    --check-config) exit 0 ;;
+esac
+trap 'kill $SP 2>/dev/null; exit 0' TERM INT
+sleep 60 &
+SP=$!
+wait $SP
+EOF
+chmod +x "$SANDBOX/koolshare/bin/easytier-core"
+mock_dbus_set easytier_startup_mode "cmd"
+mock_dbus_set easytier_network_name "race-net"
+mock_dbus_set easytier_autostart "1"
+
+count_sandbox_cores() {
+    local target="$SANDBOX/koolshare/bin/easytier-core" p a0 a1 c=0
+    for p in /proc/[0-9]*/cmdline; do
+        [ -r "$p" ] || continue
+        a0=$(tr '\0' '\n' < "$p" 2>/dev/null | sed -n '1p')
+        if [ "$a0" = "$target" ]; then
+            c=$((c + 1))
+        else
+            case "$a0" in
+                sh|*/sh|ash|*/ash|bash|*/bash)
+                    a1=$(tr '\0' '\n' < "$p" 2>/dev/null | sed -n '2p')
+                    [ "$a1" = "$target" ] && c=$((c + 1))
+                    ;;
+            esac
+        fi
+    done
+    echo "$c"
+}
+
+run_config_script "boot_start" > /dev/null &
+RACE_P1=$!
+run_config_script "start_nat" > /dev/null &
+RACE_P2=$!
+wait "$RACE_P1"; RACE_RC1=$?
+wait "$RACE_P2"; RACE_RC2=$?
+assert_eq "concurrent boot_start exits 0" "$RACE_RC1" "0"
+assert_eq "concurrent start_nat exits 0" "$RACE_RC2" "0"
+assert_eq "only one easytier-core after concurrent boot_start+start_nat" "$(count_sandbox_cores)" "1"
+TRACKED_PID=$(cat "$SANDBOX/run/easytier.pid" 2>/dev/null || echo "")
+assert_eq "tracked PID is alive" "$(kill -0 "$TRACKED_PID" 2>/dev/null && echo alive || echo dead)" "alive"
+
+# Spawn a stray duplicate and verify maintain kills only the stray
+"$SANDBOX/koolshare/bin/easytier-core" --stray >/dev/null 2>&1 &
+STRAY_PID=$!
+sleep 0.5
+assert_eq "two cores present before maintain cleanup" "$(count_sandbox_cores)" "2"
+run_config_script "maintain" > /dev/null
+assert_eq "maintain kills stray duplicate" "$(kill -0 "$STRAY_PID" 2>/dev/null && echo alive || echo dead)" "dead"
+assert_eq "maintain keeps tracked PID alive" "$(kill -0 "$TRACKED_PID" 2>/dev/null && echo alive || echo dead)" "alive"
+assert_eq "only one core remains after maintain" "$(count_sandbox_cores)" "1"
+
+# Spawn another stray duplicate and verify stop kills both
+"$SANDBOX/koolshare/bin/easytier-core" --stray2 >/dev/null 2>&1 &
+STRAY_PID2=$!
+sleep 0.5
+run_config_script "stop" > /dev/null
+assert_eq "stop kills stray duplicate too" "$(kill -0 "$STRAY_PID2" 2>/dev/null && echo alive || echo dead)" "dead"
+assert_eq "zero cores remain after stop" "$(count_sandbox_cores)" "0"
+
+# ==============================================================================
 section "T12: easytier_status.sh JSON output & 3s conninfo caching"
 # ==============================================================================
 setup_sandbox

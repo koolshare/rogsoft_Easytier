@@ -57,10 +57,26 @@ set_lock() {
     fi
 }
 
+acquire_lock_wait() {
+    local max_wait="${1:-30}" i=0
+    mkdir -p "$(dirname "${LOCK_FILE}")" 2>/dev/null || true
+    exec 9>"${LOCK_FILE}"
+    if type flock >/dev/null 2>&1; then
+        while ! flock -n 9 2>/dev/null; do
+            i=$((i + 1))
+            if [ "${i}" -ge "${max_wait}" ]; then
+                exec 9>&- 2>/dev/null || true
+                return 1
+            fi
+            sleep 1
+        done
+    fi
+    return 0
+}
+
 unset_lock() {
     flock -u 9 2>/dev/null || true
     exec 9>&- 2>/dev/null || true
-    rm -f "${LOCK_FILE}" 2>/dev/null || true
 }
 
 ensure_log_dir() {
@@ -87,6 +103,55 @@ is_running() {
     [ -f "${PID_FILE}" ] || return 1
     pid=$(cat "${PID_FILE}" 2>/dev/null | tr -d ' \r\n')
     [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null
+}
+
+find_core_pids() {
+    local p pid a0 a1
+    for p in /proc/[0-9]*/cmdline; do
+        [ -r "${p}" ] || continue
+        pid="${p#/proc/}"
+        pid="${pid%/cmdline}"
+        [ "${pid}" = "$$" ] && continue
+        a0=$(tr '\0' '\n' < "${p}" 2>/dev/null | sed -n '1p')
+        if [ "${a0}" = "${EASYTIER_BIN}" ]; then
+            echo "${pid}"
+        else
+            case "${a0}" in
+                sh|*/sh|ash|*/ash|bash|*/bash)
+                    a1=$(tr '\0' '\n' < "${p}" 2>/dev/null | sed -n '2p')
+                    [ "${a1}" = "${EASYTIER_BIN}" ] && echo "${pid}"
+                    ;;
+            esac
+        fi
+    done
+}
+
+cleanup_stray_core_pids() {
+    local keep_pid="${1:-}" spid="" i=1 remaining="" still=""
+    for spid in $(find_core_pids); do
+        [ -n "${keep_pid}" ] && [ "${spid}" = "${keep_pid}" ] && continue
+        kill "${spid}" 2>/dev/null || true
+        remaining="${remaining} ${spid}"
+    done
+    [ -z "${remaining}" ] && return 0
+    echo_date "⚠️ 清理残留/重复 EasyTier 进程 (PID:${remaining})"
+    while [ "${i}" -le 5 ]; do
+        still=""
+        for spid in ${remaining}; do
+            if kill -0 "${spid}" 2>/dev/null; then
+                still="${still} ${spid}"
+            fi
+        done
+        [ -z "${still}" ] && return 0
+        remaining="${still}"
+        sleep 1
+        i=$((i + 1))
+    done
+    for spid in ${remaining}; do
+        kill -9 "${spid}" 2>/dev/null || true
+    done
+    sleep 1
+    return 0
 }
 
 get_startup_mode() {
@@ -439,7 +504,6 @@ rotate_runtime_log() {
 
 guard_process() {
     [ "${easytier_enable}" = "1" ] || return 0
-    is_running && return 0
 
     mkdir -p "$(dirname "${LOCK_FILE}")" 2>/dev/null || true
     exec 9>"${LOCK_FILE}"
@@ -451,10 +515,16 @@ guard_process() {
     fi
 
     eval "$(dbus export easytier_ 2>/dev/null)" || true
-    if [ "${easytier_enable}" = "1" ] && ! is_running; then
-        ensure_log_dir
-        echo_date "⚠️ 检测到 EasyTier 进程异常退出，正在自动拉起..." >> "${RUNTIME_LOG}"
-        run_logged start_easytier >/dev/null 2>&1 || true
+    if [ "${easytier_enable}" = "1" ]; then
+        if is_running; then
+            local keep_pid
+            keep_pid=$(cat "${PID_FILE}" 2>/dev/null | tr -d ' \r\n')
+            cleanup_stray_core_pids "${keep_pid}" >> "${RUNTIME_LOG}" 2>&1 || true
+        else
+            ensure_log_dir
+            echo_date "⚠️ 检测到 EasyTier 进程异常退出，正在自动拉起..." >> "${RUNTIME_LOG}"
+            run_logged start_easytier >/dev/null 2>&1 || true
+        fi
     fi
     unset_lock
 }
@@ -479,9 +549,14 @@ run_watchdog() {
         fi
     done
     if [ "${any_ok}" -eq 0 ]; then
-        echo_date "❌ 看门狗：所有目标 IP (${easytier_check_ips}) 均无法连通，正在重启 EasyTier..." >> "${RUNTIME_LOG}"
-        stop_easytier >/dev/null 2>&1 || true
-        start_easytier >/dev/null 2>&1 || true
+        acquire_lock_wait 1 || return 0
+        eval "$(dbus export easytier_ 2>/dev/null)" || true
+        if [ "${easytier_enable}" = "1" ]; then
+            echo_date "❌ 看门狗：所有目标 IP (${easytier_check_ips}) 均无法连通，正在重启 EasyTier..." >> "${RUNTIME_LOG}"
+            stop_easytier >/dev/null 2>&1 || true
+            start_easytier >/dev/null 2>&1 || true
+        fi
+        unset_lock
     fi
 }
 
@@ -509,10 +584,14 @@ start_easytier() {
     echo_date "🚀 正在启动 EasyTier..."
 
     if is_running; then
-        echo_date "✅ EasyTier 已在运行 (PID: $(cat "${PID_FILE}" 2>/dev/null))"
+        local cur_pid
+        cur_pid=$(cat "${PID_FILE}" 2>/dev/null | tr -d ' \r\n')
+        cleanup_stray_core_pids "${cur_pid}"
+        echo_date "✅ EasyTier 已在运行 (PID: ${cur_pid})"
         return 0
     fi
     rm -f "${PID_FILE}" 2>/dev/null || true
+    cleanup_stray_core_pids
 
     if [ ! -f "${EASYTIER_BIN}" ]; then
         echo_date "❌ EasyTier 二进制文件不存在: ${EASYTIER_BIN}"
@@ -752,6 +831,8 @@ stop_easytier() {
         rm -f "${PID_FILE}" 2>/dev/null || true
     fi
 
+    cleanup_stray_core_pids
+
     rm -f "${START_TIME_FILE}" 2>/dev/null || true
     rm -rf "${CONNINFO_CACHE_DIR}" 2>/dev/null || true
     dbus set easytier_enable="0" 2>/dev/null || true
@@ -860,41 +941,87 @@ fi
 # Direct CLI / init.d / cron invocation
 case "${OPERATION}" in
     start)
+        if ! acquire_lock_wait 30; then
+            ensure_log_dir
+            echo_date "⚠️ start 等待锁超时，跳过本次操作" >> "${LOG_FILE}"
+            exit 1
+        fi
+        eval "$(dbus export easytier_ 2>/dev/null)" || true
         start_easytier
-        exit $?
+        rc=$?
+        unset_lock
+        exit "${rc}"
         ;;
     stop)
+        if ! acquire_lock_wait 30; then
+            ensure_log_dir
+            echo_date "⚠️ stop 等待锁超时，跳过本次操作" >> "${LOG_FILE}"
+            exit 1
+        fi
+        eval "$(dbus export easytier_ 2>/dev/null)" || true
         stop_easytier
-        exit $?
+        rc=$?
+        unset_lock
+        exit "${rc}"
         ;;
     restart)
+        if ! acquire_lock_wait 30; then
+            ensure_log_dir
+            echo_date "⚠️ restart 等待锁超时，跳过本次操作" >> "${LOG_FILE}"
+            exit 1
+        fi
+        eval "$(dbus export easytier_ 2>/dev/null)" || true
         stop_easytier && start_easytier
-        exit $?
+        rc=$?
+        unset_lock
+        exit "${rc}"
         ;;
     boot_start)
-        auto_flag="${easytier_autostart}"
-        [ -z "${auto_flag}" ] && auto_flag="${easytier_enable:-0}"
-        if [ "${auto_flag}" = "1" ]; then
+        if ! acquire_lock_wait 30; then
             ensure_log_dir
-            run_logged start_easytier
-            exit $?
+            echo_date "⚠️ boot_start 等待锁超时，跳过本次操作" >> "${LOG_FILE}"
+            exit 1
         fi
-        exit 0
-        ;;
-    start_nat)
+        eval "$(dbus export easytier_ 2>/dev/null)" || true
+        rc=0
         if is_running; then
             ensure_log_dir
+            run_logged cleanup_stray_core_pids "$(cat "${PID_FILE}" 2>/dev/null | tr -d ' \r\n')"
+        else
+            auto_flag="${easytier_autostart}"
+            [ -z "${auto_flag}" ] && auto_flag="${easytier_enable:-0}"
+            if [ "${auto_flag}" = "1" ]; then
+                ensure_log_dir
+                run_logged start_easytier
+                rc=$?
+            fi
+        fi
+        unset_lock
+        exit "${rc}"
+        ;;
+    start_nat)
+        if ! acquire_lock_wait 30; then
+            ensure_log_dir
+            echo_date "⚠️ start_nat 等待锁超时，跳过本次操作" >> "${LOG_FILE}"
+            exit 1
+        fi
+        eval "$(dbus export easytier_ 2>/dev/null)" || true
+        rc=0
+        if is_running; then
+            ensure_log_dir
+            run_logged cleanup_stray_core_pids "$(cat "${PID_FILE}" 2>/dev/null | tr -d ' \r\n')"
             run_logged apply_firewall
-            exit $?
+            rc=$?
         else
             auto_flag="${easytier_autostart:-0}"
             if [ "${auto_flag}" = "1" ]; then
                 ensure_log_dir
                 run_logged start_easytier
-                exit $?
+                rc=$?
             fi
         fi
-        exit 0
+        unset_lock
+        exit "${rc}"
         ;;
     save_config)
         save_config

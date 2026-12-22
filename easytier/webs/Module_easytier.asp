@@ -196,7 +196,7 @@ i { color: #FC0; font-style: normal; }
 <script type="text/javascript">
 var PKG_NAME="easytier";
 var PKG_ARCH="arm64";
-var PKG_VERSION="2.6.4-2";
+var PKG_VERSION="2.6.4-3";
 
 var dbus = {};
 var count_down = -1;
